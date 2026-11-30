@@ -306,6 +306,56 @@ theorem hasDensity_of_periodic {S : Set ℕ} {p : ℕ} (hp : 0 < p) (hS : ∀ n,
       div_add_div _ _ hp'.ne' hN'.ne', div_le_div_iff₀ hN' (by positivity)]
     nlinarith [mul_le_mul_of_nonneg_right h3 hN'.le]
 
+open scoped Finset in
+/-- A set of natural numbers, each with a divisor in a finite set `D`, has natural density at most
+`∑ d ∈ D, 1 / d`. -/
+theorem le_sum_one_div_of_hasDensity {S : Set ℕ} {δ : ℝ} (h : S.HasDensity δ) (D : Finset ℕ)
+    (hD : ∀ n ∈ S, ∃ d ∈ D, d ∣ n) : δ ≤ ∑ d ∈ D, (1 : ℝ) / d := by
+  classical
+  have h' : Tendsto (fun N : ℕ ↦ S.partialDensity Set.univ N) atTop (𝓝 δ) := h
+  have hlim : Tendsto (fun N : ℕ ↦ ∑ d ∈ D, (1 : ℝ) / d + (#D : ℝ) / N) atTop
+      (𝓝 (∑ d ∈ D, (1 : ℝ) / d + 0)) :=
+    tendsto_const_nhds.add (tendsto_const_div_atTop_nhds_zero_nat (#D : ℝ))
+  rw [add_zero] at hlim
+  refine le_of_tendsto_of_tendsto h' hlim ?_
+  filter_upwards [eventually_gt_atTop 0] with N hN
+  have hN' : (0 : ℝ) < N := by exact_mod_cast hN
+  have hsub : S ∩ Iio N ⊆ ↑(D.biUnion fun d ↦ {n ∈ Finset.range N | d ∣ n}) := by
+    rintro n ⟨hn, hnN⟩
+    obtain ⟨d, hd, hdn⟩ := hD n hn
+    exact Finset.mem_coe.mpr (Finset.mem_biUnion.mpr
+      ⟨d, hd, Finset.mem_filter.mpr ⟨Finset.mem_range.mpr hnN, hdn⟩⟩)
+  have hmult (d : ℕ) : (#{n ∈ Finset.range N | d ∣ n} : ℝ) ≤ (N : ℝ) / d + 1 := by
+    have h1 : #{n ∈ Finset.range N | d ∣ n} ≤ N / d + 1 :=
+      calc #{n ∈ Finset.range N | d ∣ n} ≤ #(insert 0 {x ∈ Finset.Ioc 0 N | d ∣ x}) :=
+            Finset.card_le_card fun n hn ↦ by
+              rw [Finset.mem_filter, Finset.mem_range] at hn
+              rcases Nat.eq_zero_or_pos n with rfl | hpos
+              · exact Finset.mem_insert_self _ _
+              · exact Finset.mem_insert_of_mem
+                  (Finset.mem_filter.mpr ⟨Finset.mem_Ioc.mpr ⟨hpos, hn.1.le⟩, hn.2⟩)
+        _ ≤ #{x ∈ Finset.Ioc 0 N | d ∣ x} + 1 := Finset.card_insert_le _ _
+        _ = N / d + 1 := by rw [Nat.Ioc_filter_dvd_card_eq_div]
+    have h2 : ((N / d : ℕ) : ℝ) ≤ (N : ℝ) / d := Nat.cast_div_le
+    have h3 : (#{n ∈ Finset.range N | d ∣ n} : ℝ) ≤ ((N / d + 1 : ℕ) : ℝ) := by exact_mod_cast h1
+    push_cast at h3
+    linarith
+  have hcard : ((S ∩ Iio N).ncard : ℝ) ≤ ∑ d ∈ D, ((N : ℝ) / d + 1) :=
+    calc ((S ∩ Iio N).ncard : ℝ)
+        ≤ (#(D.biUnion fun d ↦ {n ∈ Finset.range N | d ∣ n}) : ℝ) := by
+          rw [← Set.ncard_coe_finset]
+          exact_mod_cast Set.ncard_le_ncard hsub (Finset.finite_toSet _)
+      _ ≤ ∑ d ∈ D, (#{n ∈ Finset.range N | d ∣ n} : ℝ) := by
+          exact_mod_cast Finset.card_biUnion_le
+      _ ≤ ∑ d ∈ D, ((N : ℝ) / d + 1) := Finset.sum_le_sum fun d _ ↦ hmult d
+  rw [partialDensity, inter_univ, univ_inter, ncard_Iio, div_le_iff₀ hN', add_mul,
+    Finset.sum_mul, div_mul_cancel₀ _ hN'.ne']
+  calc ((S ∩ Iio N).ncard : ℝ) ≤ ∑ d ∈ D, ((N : ℝ) / d + 1) := hcard
+    _ = ∑ d ∈ D, 1 / (d : ℝ) * N + #D := by
+        rw [Finset.sum_add_distrib, Finset.sum_const, nsmul_eq_mul, mul_one]
+        congr 1
+        exact Finset.sum_congr rfl fun d _ ↦ by ring
+
 end Nat
 
 /-! ## Logarithmic Density -/
